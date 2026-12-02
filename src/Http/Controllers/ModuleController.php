@@ -17,11 +17,27 @@ class ModuleController
         $this->ensure(evo()->hasPermission('exec_module'), 403);
 
         $language = $this->language();
-
-        return view('jRelations::module.index', [
+        $data = [
             'types' => RelationType::query()->with('templates')->orderBy('id')->get(),
             'templates' => SiteTemplate::query()->orderBy('templatename')->get(),
             'language' => $language,
+        ];
+
+        if (!class_exists(\EvoUI\Support\ManagerContext::class)) {
+            return view('jRelations::module.index', $data);
+        }
+
+        $manager = app(\EvoUI\Support\ManagerContext::class);
+        $managerLanguage = strtolower($manager->language());
+
+        return view('jRelations::module.evo.index', $data + [
+            'theme' => $manager->theme(),
+            'themeMode' => $manager->themeMode(),
+            'themeClasses' => $manager->themeClasses(),
+            'themeBackground' => $manager->themeBackground(),
+            'uiLocale' => str_starts_with($managerLanguage, 'en') || str_contains($managerLanguage, 'english')
+                ? 'en'
+                : 'uk',
         ]);
     }
 
