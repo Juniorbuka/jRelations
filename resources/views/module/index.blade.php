@@ -4,15 +4,66 @@
     $t = fn (string $key): string => trans('jRelations::module.' . $key, [], $language);
 @endphp
 <style>
-    .row.rr-template-list {
-        margin-left: 0;
-        margin-right: 0;
+    .rr-type-fields {
+        display: grid;
+        grid-template-columns: minmax(12rem, 0.8fr) minmax(0, 1.6fr);
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .rr-type-input {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        min-height: 2.5rem;
+        box-sizing: border-box;
+    }
+
+    .rr-template-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem 0.75rem;
+    }
+
+    .rr-template-option {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.625rem;
+        min-width: 0;
+        margin: 0;
+        padding: 0.75rem;
+        border: 1px solid var(--tblr-border-color, #d5dce5);
+        border-radius: 0.375rem;
+        cursor: pointer;
+    }
+
+    .rr-template-option input {
+        flex: 0 0 auto;
+        margin-top: 0.25rem;
+    }
+
+    .rr-type-summary {
+        display: grid;
+        grid-template-columns: minmax(9rem, 0.7fr) minmax(12rem, 1fr) minmax(16rem, 2fr);
+        gap: 1rem;
+        margin-bottom: 0.75rem;
+    }
+
+    @media (max-width: 767.98px) {
+        .rr-type-fields,
+        .rr-type-summary {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        .rr-template-list {
+            grid-template-columns: minmax(0, 1fr);
+        }
     }
 </style>
 
 @section('content')
     <h1>{!! svg('tabler-link', ['aria-hidden' => 'true'])->toHtml() !!} {{ $t('title') }}</h1>
-    <p style="margin-left: 5px;">{{ $t('description') }}</p>
+    <p>{{ $t('description') }}</p>
 
     @if (session('status'))
         <div class="alert alert-success">{{ session('status') }}</div>
@@ -31,59 +82,52 @@
         <div class="card-body">
             <form method="post" action="{{ route('jRelations.types.store') }}" class="mb-4">
                 @csrf
-                <div class="form-row">
-                    <div class="col-md-3 mb-2">
+                <div class="rr-type-fields">
+                    <div>
                         <label for="rr-slug">{{ $t('slug') }}</label>
-                        <input class="form-control" id="rr-slug" name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="100">
+                        <input class="form-control rr-type-input" id="rr-slug" name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="100">
                     </div>
-                    <div class="col-md-3 mb-2">
-                        <label for="rr-name-uk">{{ $t('name_uk') }}</label>
-                        <input class="form-control" id="rr-name-uk" name="name_uk" required maxlength="150">
+                    <div>
+                        <label for="rr-name">{{ $t('name') }}</label>
+                        <input class="form-control rr-type-input" id="rr-name" name="name" required maxlength="150">
                     </div>
-                    <div class="col-md-3 mb-2">
-                        <label for="rr-name-en">{{ $t('name_en') }}</label>
-                        <input class="form-control" id="rr-name-en" name="name_en" maxlength="150">
+                </div>
+                <fieldset class="mb-3">
+                    <legend class="h6">{{ $t('type_templates') }}</legend>
+                    <p class="text-muted">{{ $t('type_templates_help') }}</p>
+                    <div class="rr-template-list">
+                        @foreach ($templates as $template)
+                            <label class="rr-template-option">
+                                <input
+                                    type="checkbox"
+                                    name="templates[]"
+                                    value="{{ $template->id }}"
+                                >
+                                <span>
+                                    {{ $template->templatename }}
+                                    <small class="text-muted">#{{ $template->id }}</small>
+                                </span>
+                            </label>
+                        @endforeach
                     </div>
-                    <div class="col-12 mb-2">
-                        <fieldset>
-                            <legend class="h6">{{ $t('type_templates') }}</legend>
-                            <p class="text-muted">{{ $t('type_templates_help') }}</p>
-                            <div class="row rr-template-list">
-                                @foreach ($templates as $template)
-                                    <label class="col-md-4 mb-2">
-                                        <input
-                                            type="checkbox"
-                                            name="templates[]"
-                                            value="{{ $template->id }}"
-                                        >
-                                        {{ $template->templatename }} <small class="text-muted">#{{ $template->id }}</small>
-                                    </label>
-                                @endforeach
-                            </div>
-                        </fieldset>
-                    </div>
-                    <div class="col-md-3 mb-2 d-flex align-items-end">
-                        <button class="btn btn-primary" type="submit">{{ $t('add_type') }}</button>
-                    </div>
+                </fieldset>
+                <div>
+                    <button class="btn btn-primary" type="submit">{{ $t('add_type') }}</button>
                 </div>
             </form>
 
             @forelse ($types as $type)
                 <div class="border-top py-2">
-                    <div class="form-row">
-                        <div class="col-md-3 mb-2">
+                    <div class="rr-type-summary">
+                        <div>
                             <strong>{{ $t('slug') }}</strong>
                             <div>{{ $type->slug }}</div>
                         </div>
-                        <div class="col-md-3 mb-2">
-                            <strong>{{ $t('name_uk') }}</strong>
-                            <div>{{ $type->name_uk }}</div>
+                        <div>
+                            <strong>{{ $t('name') }}</strong>
+                            <div>{{ $type->name }}</div>
                         </div>
-                        <div class="col-md-3 mb-2">
-                            <strong>{{ $t('name_en') }}</strong>
-                            <div>{{ $type->name_en }}</div>
-                        </div>
-                        <div class="col-md-3 mb-2">
+                        <div>
                             <strong>{{ $t('type_templates') }}</strong>
                             <div>
                                 @foreach ($type->templates as $template)

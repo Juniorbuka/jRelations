@@ -14,8 +14,7 @@ class RelationType extends Model
 
     protected $fillable = [
         'slug',
-        'name_uk',
-        'name_en',
+        'name',
     ];
 
     public function templates(): BelongsToMany

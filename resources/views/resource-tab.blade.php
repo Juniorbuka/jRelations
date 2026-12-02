@@ -3,6 +3,22 @@
     $tabId = 'jRelationsTab';
 @endphp
 <style>
+    #{{ $tabId }} .rr-search {
+        display: block;
+        width: 100%;
+        min-height: 2.5rem;
+        box-sizing: border-box;
+    }
+
+    #{{ $tabId }} .rr-relation-type .card-body > label {
+        display: block;
+    }
+
+    #{{ $tabId }} .rr-search-choice {
+        flex: 0 0 auto;
+        margin: 0.25rem 0.5rem 0 0;
+    }
+
     #{{ $tabId }} .rr-resource-relations {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
@@ -50,14 +66,17 @@
             @foreach ($relationTypes as $type)
                 <section class="rr-relation-type card mb-3" data-type-id="{{ $type->id }}">
                     <div class="card-header">
-                        <strong>{{ $locale === 'en' && $type->name_en ? $type->name_en : $type->name_uk }}</strong>
+                        <strong>{{ $type->name }}</strong>
                     </div>
                     <div class="card-body">
                         <label>
                             <span class="sr-only">{{ $t('choose_resource') }}</span>
                             <input type="search" class="form-control rr-search" placeholder="{{ $t('choose_resource') }}" autocomplete="off">
                         </label>
-                        <div class="rr-search-results list-group mt-1" role="listbox"></div>
+                        <div class="rr-search-results list-group mt-1" role="group" aria-label="{{ $t('choose_resource') }}" aria-live="polite"></div>
+                        <button type="button" class="btn btn-outline-primary mt-2 rr-add-selected" disabled>
+                            {{ $t('add_resource') }}
+                        </button>
                         <ul class="rr-selected list-group mt-2"></ul>
                         <button type="button" class="btn btn-primary mt-2 rr-save" disabled>{{ $t('save_relations') }}</button>
                         <span class="rr-status ml-2" role="status" aria-live="polite">{{ $t('loading_relations') }}</span>
@@ -88,15 +107,27 @@
             var headers = {'X-CSRF-TOKEN': token.value};
             var panels = Array.prototype.slice.call(root.querySelectorAll('.rr-relation-type'));
             var selected = {};
+            var pending = {};
+            var searchResults = {};
+            var searchSequence = {};
             panels.forEach(function (panel) {
-                selected[panel.dataset.typeId] = [];
+                var typeId = panel.dataset.typeId;
+                selected[typeId] = [];
+                pending[typeId] = Object.create(null);
+                searchResults[typeId] = [];
+                searchSequence[typeId] = 0;
             });
 
             function normalizeResource(item) {
                 return {
                     id: Number(item.id),
-                    pagetitle: item.pagetitle
+                    pagetitle: String(item.pagetitle || '')
                 };
+            }
+
+            function updateAddButton(panel) {
+                var typeId = panel.dataset.typeId;
+                panel.querySelector('.rr-add-selected').disabled = Object.keys(pending[typeId]).length === 0;
             }
 
             function renderSelected(panel) {
@@ -106,7 +137,7 @@
                     var row = document.createElement('li');
                     row.className = 'list-group-item d-flex justify-content-between align-items-center';
                     var title = document.createElement('span');
-                    title.textContent = item.pagetitle;
+                    title.textContent = item.pagetitle + ' (#' + item.id + ')';
                     var remove = document.createElement('button');
                     remove.type = 'button';
                     remove.className = 'btn btn-sm btn-outline-danger';
@@ -125,40 +156,55 @@
             function renderResults(panel, resources, errorMessage) {
                 var results = panel.querySelector('.rr-search-results');
                 results.replaceChildren();
-                if (!resources.length) {
+                var typeId = panel.dataset.typeId;
+                searchResults[typeId] = resources.map(normalizeResource);
+                if (!searchResults[typeId].length) {
                     var empty = document.createElement('div');
                     empty.className = 'list-group-item text-muted';
                     empty.textContent = errorMessage || strings.empty;
                     results.appendChild(empty);
                     return;
                 }
-                resources.forEach(function (item) {
-                    item = normalizeResource(item);
-                    var button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = 'list-group-item list-group-item-action';
-                    button.textContent = item.pagetitle;
-                    button.addEventListener('click', function () {
-                        var items = selected[panel.dataset.typeId] || [];
-                        if (!items.some(function (entry) { return entry.id === item.id; })) {
-                            items.push(item);
-                            selected[panel.dataset.typeId] = items;
-                            renderSelected(panel);
-                        }
-                        results.replaceChildren();
-                        panel.querySelector('.rr-search').value = '';
+
+                searchResults[typeId].forEach(function (item) {
+                    var alreadySelected = selected[typeId].some(function (entry) {
+                        return entry.id === item.id;
                     });
-                    results.appendChild(button);
+                    var label = document.createElement('label');
+                    label.className = 'list-group-item d-flex align-items-start';
+                    var checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.className = 'rr-search-choice';
+                    checkbox.checked = alreadySelected || Boolean(pending[typeId][item.id]);
+                    checkbox.disabled = alreadySelected;
+                    var title = document.createElement('span');
+                    title.textContent = item.pagetitle + ' (#' + item.id + ')';
+                    checkbox.addEventListener('change', function () {
+                        if (checkbox.checked) {
+                            pending[typeId][item.id] = item;
+                        } else {
+                            delete pending[typeId][item.id];
+                        }
+                        updateAddButton(panel);
+                    });
+                    label.append(checkbox, title);
+                    results.appendChild(label);
                 });
             }
 
             panels.forEach(function (panel) {
                 var input = panel.querySelector('.rr-search');
+                var typeId = panel.dataset.typeId;
                 var timer;
                 input.addEventListener('input', function () {
                     window.clearTimeout(timer);
+                    searchSequence[typeId] += 1;
+                    var sequence = searchSequence[typeId];
+                    pending[typeId] = Object.create(null);
+                    updateAddButton(panel);
                     var query = input.value.trim();
                     if (!query) {
+                        searchResults[typeId] = [];
                         panel.querySelector('.rr-search-results').replaceChildren();
                         return;
                     }
@@ -167,7 +213,7 @@
                         var url = new URL(root.dataset.searchUrl, window.location.href);
                         url.searchParams.set('q', query);
                         url.searchParams.set('resource_id', resourceId);
-                        url.searchParams.set('type_id', panel.dataset.typeId);
+                        url.searchParams.set('type_id', typeId);
                         fetch(url, {
                             credentials: 'same-origin',
                             headers: {'Accept': 'application/json'}
@@ -178,12 +224,32 @@
                                 }
                                 return response.json();
                             })
-                            .then(function (resources) { renderResults(panel, resources); })
+                            .then(function (resources) {
+                                if (sequence === searchSequence[typeId]) {
+                                    renderResults(panel, resources);
+                                }
+                            })
                             .catch(function () {
-                                renderResults(panel, [], strings.searchError);
-                                panel.querySelector('.rr-status').textContent = strings.searchError;
+                                if (sequence === searchSequence[typeId]) {
+                                    renderResults(panel, [], strings.searchError);
+                                    panel.querySelector('.rr-status').textContent = strings.searchError;
+                                }
                             });
                     }, 250);
+                });
+
+                panel.querySelector('.rr-add-selected').addEventListener('click', function () {
+                    var items = selected[typeId];
+                    Object.keys(pending[typeId]).forEach(function (id) {
+                        var item = pending[typeId][id];
+                        if (!items.some(function (entry) { return entry.id === item.id; })) {
+                            items.push(item);
+                        }
+                    });
+                    pending[typeId] = Object.create(null);
+                    renderSelected(panel);
+                    renderResults(panel, searchResults[typeId]);
+                    updateAddButton(panel);
                 });
             });
 

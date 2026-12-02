@@ -17,11 +17,8 @@ class ModuleController
         $this->ensure(evo()->hasPermission('exec_module'), 403);
 
         $language = $this->language();
-        $view = class_exists(\EvoUI\Support\ManagerContext::class)
-            ? 'jRelations::module.index-evo'
-            : 'jRelations::module.index';
 
-        return view($view, [
+        return view('jRelations::module.index', [
             'types' => RelationType::query()->with('templates')->orderBy('id')->get(),
             'templates' => SiteTemplate::query()->orderBy('templatename')->get(),
             'language' => $language,
@@ -34,8 +31,7 @@ class ModuleController
 
         $data = Validator::make($request->all(), [
             'slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', 'unique:resource_relation_types,slug'],
-            'name_uk' => ['required', 'string', 'max:150'],
-            'name_en' => ['nullable', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:150'],
             'templates' => ['required', 'array', 'min:1'],
             'templates.*' => [
                 'required',
@@ -48,8 +44,7 @@ class ModuleController
         DB::transaction(function () use ($data): void {
             $type = RelationType::query()->create([
                 'slug' => $data['slug'],
-                'name_uk' => $data['name_uk'],
-                'name_en' => $data['name_en'] ?? null,
+                'name' => $data['name'],
             ]);
 
             $type->templates()->sync(array_map('intval', $data['templates']));

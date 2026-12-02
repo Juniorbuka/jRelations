@@ -40,11 +40,22 @@ class RelationsController
             403
         );
 
+        $query = trim($data['q']);
         $resources = SiteContent::query()
             ->select('site_content.id', 'site_content.pagetitle')
             ->where('site_content.deleted', 0)
             ->where('site_content.id', '<>', (int) $data['resource_id'])
-            ->where('site_content.pagetitle', 'like', '%' . addcslashes($data['q'], '\\%_') . '%')
+            ->where(function ($queryBuilder) use ($query): void {
+                $queryBuilder->where(
+                    'site_content.pagetitle',
+                    'like',
+                    '%' . addcslashes($query, '\\%_') . '%'
+                );
+
+                if (ctype_digit($query) && (int) $query > 0) {
+                    $queryBuilder->orWhere('site_content.id', (int) $query);
+                }
+            })
             ->withoutProtected()
             ->distinct()
             ->orderBy('site_content.pagetitle')
