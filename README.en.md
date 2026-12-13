@@ -135,6 +135,16 @@ publication and access filters, title ordering, and eager loading of TV data.
 Repeated calls to `forResource()` for the same ID reuse the service instance's
 cache.
 
+## Version 2.0.4
+
+- Related links and resources are fetched in batches, so database query count
+  no longer grows separately for each relation type.
+- Publication and access filters, title ordering, and eager-loaded TV data are
+  preserved, so existing templates continue to receive the same data.
+- `sync()` clears the service cache after the transaction succeeds. A later
+  `forResource()` call returns current relationships for the resource and its
+  former and newly linked resources.
+
 Resource search in the Manager and frontend relationship retrieval use
 **`EvolutionCMS\Models\SiteContent`**. **DocLister is not required**; jRelations
 does not use or depend on it.

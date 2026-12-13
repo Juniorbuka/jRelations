@@ -126,5 +126,7 @@ class JRelationsService
                 DB::table('resource_relation_links')->insert($rows);
             }
         });
+
+        $this->resourceCache = [];
     }
 }
