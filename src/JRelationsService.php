@@ -3,7 +3,6 @@
 namespace Jevo\JRelations;
 
 use EvolutionCMS\Models\SiteContent;
-use Jevo\JRelations\Models\RelationType;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 
@@ -25,48 +24,60 @@ class JRelationsService
             return $this->resourceCache[$resourceId];
         }
 
-        $types = RelationType::query()
-            ->orderBy('id')
-            ->get();
-
-        if ($types->isEmpty()) {
-            return $this->resourceCache[$resourceId] = [];
-        }
-
-        $links = DB::table('resource_relation_links')
-            ->where(function ($query) use ($resourceId) {
-                $query->where('resource_a_id', $resourceId)
-                    ->orWhere('resource_b_id', $resourceId);
+        $links = DB::table('resource_relation_links as links')
+            ->join('resource_relation_types as types', 'types.id', '=', 'links.relation_type_id')
+            ->where(function ($query) use ($resourceId): void {
+                $query->where('links.resource_a_id', $resourceId)
+                    ->orWhere('links.resource_b_id', $resourceId);
             })
-            ->get();
+            ->orderBy('types.id')
+            ->get([
+                'types.slug as relation_type_slug',
+                'links.resource_a_id',
+                'links.resource_b_id',
+            ]);
 
-        $relatedIdsByType = [];
+        $relatedSlugsById = [];
+        $typeSlugs = [];
+        $relatedIds = [];
         foreach ($links as $link) {
             $relatedId = (int) $link->resource_a_id === $resourceId
                 ? (int) $link->resource_b_id
                 : (int) $link->resource_a_id;
-            $relatedIdsByType[(int) $link->relation_type_id][] = $relatedId;
+            $slug = (string) $link->relation_type_slug;
+
+            $typeSlugs[$slug] = true;
+            $relatedSlugsById[$relatedId][$slug] = true;
+            $relatedIds[$relatedId] = true;
+        }
+
+        if ($relatedIds === []) {
+            return $this->resourceCache[$resourceId] = [];
         }
 
         $result = [];
-        foreach ($types as $type) {
-            $ids = array_values(array_unique($relatedIdsByType[$type->id] ?? []));
-            if ($ids === []) {
-                continue;
-            }
+        foreach (array_keys($typeSlugs) as $slug) {
+            $result[$slug] = new EloquentCollection();
+        }
 
-            $resources = SiteContent::query()
-                ->active()
-                ->withoutProtected()
-                ->whereIn('site_content.id', $ids)
-                ->with(['tpl.tvs', 'templateValues'])
-                ->orderBy('site_content.pagetitle')
-                ->get();
+        $resources = SiteContent::query()
+            ->active()
+            ->withoutProtected()
+            ->whereIn('site_content.id', array_keys($relatedIds))
+            ->with(['tpl.tvs', 'templateValues'])
+            ->orderBy('site_content.pagetitle')
+            ->get();
 
-            if ($resources->isNotEmpty()) {
-                $result[$type->slug] = $resources;
+        foreach ($resources as $resource) {
+            foreach (array_keys($relatedSlugsById[(int) $resource->getKey()] ?? []) as $slug) {
+                $result[$slug]->push($resource);
             }
         }
+
+        $result = array_filter(
+            $result,
+            static fn (EloquentCollection $resources): bool => $resources->isNotEmpty()
+        );
 
         return $this->resourceCache[$resourceId] = $result;
     }
